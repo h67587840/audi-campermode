@@ -1,0 +1,83 @@
+name: audi-campermode-cloud
+
+services:
+  campermode:
+    image: ghcr.io/cyliang/audi-campermode:latest
+    command:
+      - serve
+      - --host
+      - 0.0.0.0
+      - --https-origin
+      - "https://${CAMPER_DOMAIN:?Set CAMPER_DOMAIN in .env}"
+      - --proxy-peer
+      - 172.30.91.2
+    init: true
+    restart: unless-stopped
+    networks: [camper]
+    volumes:
+      - camper-private:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 180s
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://localhost:8080/health', timeout=2).read()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      campermode:
+        condition: service_healthy
+    environment:
+      CAMPER_DOMAIN: "${CAMPER_DOMAIN:?Set CAMPER_DOMAIN in .env}"
+      CAMPER_PASSWORD_HASH: "${CAMPER_PASSWORD_HASH:?Set CAMPER_PASSWORD_HASH in .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      camper:
+        ipv4_address: 172.30.91.2
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+configs:
+  caddyfile:
+    content: |
+      https://{$$CAMPER_DOMAIN} {
+        route {
+          basic_auth {
+            camper {$$CAMPER_PASSWORD_HASH}
+          }
+          @mcp path /mcp /mcp/*
+          respond @mcp 404
+          reverse_proxy campermode:8080 {
+            header_up -Authorization
+          }
+        }
+      }
+
+networks:
+  camper:
+    ipam:
+      config:
+        - subnet: 172.30.91.0/24
+
+volumes:
+  camper-private:
+  caddy-data:
+  caddy-config:
