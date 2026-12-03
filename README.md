@@ -14,6 +14,8 @@
 
 若要在外使用 iPhone 的 Safari 控制車輛，並讓家裡的電腦可以關機，請依 [iPhone 雲端部署](docs/iphone-cloud.md) 設定雲端主機、HTTPS 和面板登入。
 
+若要用家中的 Windows 桌機自架，請依 [Windows 家用部署](docs/iphone-home.md) 設定路由器，並使用 PowerShell 啟動腳本。
+
 ## Docker 安裝
 
 需要已啟動的 Docker 與 Compose v2.1.1 以上版本，支援 amd64／arm64。
