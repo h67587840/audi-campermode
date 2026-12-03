@@ -10,6 +10,10 @@
 | --- | --- | --- |
 | [<img src="docs/images/vehicle-climate.jpg" alt="車況與空調面板，顯示空調狀態、電池電量及單次開關操作" width="280">](docs/images/vehicle-climate.jpg) | [<img src="docs/images/vehicle-status.jpg" alt="車況重點面板，顯示門鎖、充電狀態與預估續航" width="280">](docs/images/vehicle-status.jpg) | [<img src="docs/images/camper-mode.jpg" alt="露營模式運作中的狀態、總時長上限與停止電量設定" width="280">](docs/images/camper-mode.jpg) |
 
+## iPhone 雲端使用
+
+若要在外使用 iPhone 的 Safari 控制車輛，並讓家裡的電腦可以關機，請依 [iPhone 雲端部署](docs/iphone-cloud.md) 設定雲端主機、HTTPS 和面板登入。
+
 ## Docker 安裝
 
 需要已啟動的 Docker 與 Compose v2.1.1 以上版本，支援 amd64／arm64。
