@@ -8,6 +8,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from storage_checks import assert_private, make_symlink
+
 from audi_campermode.connect_service import ConnectService
 from audi_campermode.http_app import HTTPServer
 from audi_campermode.mcp_auth import create_credentials
@@ -93,8 +95,8 @@ def test_setup_is_private_atomic_bound_and_available_without_restart(setup_endpo
     assert json.loads(raw) == {"vehicle_configured": True}
     path = endpoint.directory / "vehicle-id"
     assert path.read_text() == identity + "\n"
-    assert path.stat().st_mode & 0o777 == 0o600
-    assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert_private(path, 0o600)
+    assert_private(path.parent, 0o700)
     assert endpoint.connect.snapshots is not previous
     assert endpoint.connect.snapshots._binding == hashlib.sha256(identity.encode()).hexdigest()
     assert endpoint.connect.snapshots._private_value == identity
@@ -182,14 +184,14 @@ def test_storage_failure_and_symlink_cannot_leak_or_replace_private_files(setup_
     endpoint = setup_endpoint
     identity = synthetic_identity()
     secret_error = "synthetic private storage exception"
-    with patch("audi_campermode.config.os.replace", side_effect=OSError(secret_error)):
+    with patch("audi_campermode.private_storage.replace_private", side_effect=OSError(secret_error)):
         code, raw = endpoint.configure(identity)
     assert code == 503 and secret_error not in raw and identity not in raw
     assert not (endpoint.directory / "vehicle-id").exists()
     assert not list(endpoint.directory.glob("vehicle-id.*.tmp"))
     target = endpoint.directory / "preserve-this-file"
     target.write_text("synthetic untouched data")
-    (endpoint.directory / "vehicle-id").symlink_to(target)
+    make_symlink((endpoint.directory / "vehicle-id"), target)
     code, raw = endpoint.configure(identity)
     assert code == 503 and identity not in raw
     assert target.read_text() == "synthetic untouched data"

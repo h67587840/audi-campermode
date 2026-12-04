@@ -1,0 +1,83 @@
+name: Verify native Python
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install with native PowerShell script
+        shell: powershell
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\scripts\Install-AudiWindows.ps1
+      - name: Test Windows storage, runtime and simulated web
+        shell: powershell
+        run: |
+          .\.venv\Scripts\python.exe -m pip install pytest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pytest tests -q
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m audi_campermode demo
+      - name: Install ZIP without Git metadata
+        shell: powershell
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'audi-source.zip'
+          git archive --format=zip --output=$archive HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $target = Join-Path $env:RUNNER_TEMP 'audi-archive-install'
+          .\.venv\Scripts\python.exe -m pip install --no-deps --target $target $archive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PYTHONPATH = $target
+          .\.venv\Scripts\python.exe -c "from importlib.metadata import version; assert version('audi-campermode') == '0.0.0+archive'"
+      - name: Smoke-test PowerShell background start and graceful stop
+        shell: powershell
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'Audi simulation data'
+          .\scripts\Start-AudiWindows.ps1 -Mode Background -Simulate -DataDir $data -Port 18080
+          try {
+            if (-not (Invoke-RestMethod 'http://localhost:18080/health').ok) { throw 'Health check failed.' }
+          } finally {
+            .\scripts\Start-AudiWindows.ps1 -Mode Stop -Simulate -DataDir $data
+          }
+      - name: Verify simulated logon task registration and removal
+        shell: powershell
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'Audi autostart test'
+          .\scripts\Start-AudiWindows.ps1 -Mode EnableAutostart -Simulate -DataDir $data
+          try {
+            $task = Get-ScheduledTask -TaskName 'AudiCampermode-*' |
+              Where-Object { $_.Actions.Arguments -like "*$data*" }
+            if (-not $task -or $task.Triggers.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger') {
+              throw 'The interactive logon trigger was not registered.'
+            }
+          } finally {
+            .\scripts\Start-AudiWindows.ps1 -Mode DisableAutostart -Simulate -DataDir $data
+          }
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.lock pytest
+      - run: python -m pip install --no-deps -e .
+      - run: python -m pytest tests -q
+      - run: python -m audi_campermode demo

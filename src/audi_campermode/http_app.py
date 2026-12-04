@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from email.message import Message
 from io import BytesIO
 import json
+import os
 import socket
 import threading
 
@@ -150,15 +151,17 @@ def make_app(connect, auth_file, *, port=8080, vpn_hosts=(), https_origin=None, 
     return Boundary(Dispatch(), credentials, origins, proxy_peer)
 
 
+
 class HTTPServer:
     """Small lifecycle adapter used by the existing single-owner runtime."""
     def __init__(self, connect, auth_file, host, port, **kwargs):
         self.socket = socket.socket()
-        self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        self.socket.bind((host,port))
-        self.server_address = self.socket.getsockname()
-        self.server_port = self.server_address[1]
         try:
+            option = socket.SO_EXCLUSIVEADDRUSE if os.name == 'nt' else socket.SO_REUSEADDR
+            self.socket.setsockopt(socket.SOL_SOCKET, option, 1)
+            self.socket.bind((host, port))
+            self.server_address = self.socket.getsockname()
+            self.server_port = self.server_address[1]
             app = make_app(connect, auth_file, port=self.server_port, **kwargs)
             self.server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None,
                                            proxy_headers=kwargs.get('proxy_peer') is None,

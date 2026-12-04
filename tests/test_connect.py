@@ -6,6 +6,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from storage_checks import assert_private
+
 from audi_campermode.connect_service import ConnectService
 from audi_campermode.controller import Controller, BackendError
 from audi_campermode.operations import OperationStore
@@ -57,7 +59,7 @@ def test_recovery_never_replays_and_requires_confirmed_stop(tmp_path):
     store = OperationStore(tmp_path/'ops')
     assert not store.recovery_required()
     store.close()
-    assert (tmp_path/'ops/operations.sqlite3').stat().st_mode & 0o777 == 0o600
+    assert_private((tmp_path/'ops/operations.sqlite3'), 0o600)
 
 
 def test_ui_mcp_shared_operations_and_stop(simulation):

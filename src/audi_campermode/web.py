@@ -3,8 +3,10 @@ import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Network
 import json
+import os
 from pathlib import Path
 import secrets
+import socket
 from urllib.parse import urlsplit, parse_qs
 
 from .auth0 import auth_status
@@ -39,7 +41,7 @@ def build_handler(service, directory, origins, *, audi_enabled=False, vehicle=No
     if (service is None) == (vehicle is None):
         raise ValueError("exactly_one_backend_required")
     csrf = secrets.token_urlsafe(32)
-    page = Path(__file__).with_name("dashboard.html" if vehicle is not None else "simulation.html").read_text()
+    page = Path(__file__).with_name("dashboard.html" if vehicle is not None else "simulation.html").read_text(encoding='utf-8')
     login = (connect.login if connect is not None else LoginFlow(directory)) if audi_enabled else None
 
     class Handler(BaseHTTPRequestHandler):
@@ -261,6 +263,12 @@ def make_server(service, directory, host="127.0.0.1", port=8080, *,
     origins = {}
     handler = build_handler(service, directory, origins, audi_enabled=audi_enabled, vehicle=vehicle, connect=connect)
     class InternalServer(ThreadingHTTPServer):
+        def server_bind(self):
+            if os.name == 'nt':
+                self.allow_reuse_address = False
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
         def handle_error(self, request, client_address):
             pass
     server = InternalServer((host, port), handler)

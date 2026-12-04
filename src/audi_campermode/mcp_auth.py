@@ -1,14 +1,13 @@
 """Preconfigured MCP-only bearer credentials. Audi credentials never enter here."""
-import fcntl
 import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
-import stat
 
 from .config import private_write
+from .private_storage import file_lock, open_private, validate_directory
 
 SCOPES = {'status', 'read', 'refresh', 'climate', 'camper', 'simulation'}
 TOOL_SCOPES = {'audi_read_vehicle':'read', 'audi_refresh_vehicle':'refresh',
@@ -46,16 +45,8 @@ def ensure_default_credentials(directory):
     token_path = target / 'client-token'
     if directory.is_symlink() or target.is_symlink():
         raise ValueError('mcp_default_credentials_invalid')
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    # Share configure-mcp's lock, but wait for another bootstrap to finish.
-    # This prevents concurrent first starts from creating different token pairs.
-    fd = os.open(directory / 'mcp-auth.lock',
-                 os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise ValueError('mcp_default_credentials_invalid')
-        os.fchmod(fd, 0o600)
-        fcntl.flock(fd, fcntl.LOCK_EX)
+    # Share configure-mcp's lock and wait for concurrent bootstrap.
+    with file_lock(directory / 'mcp-auth.lock'):
         present = [os.path.lexists(path) for path in (config_path, token_path)]
         if any(present) and not all(present):
             raise ValueError('mcp_default_credentials_incomplete')
@@ -63,14 +54,12 @@ def ensure_default_credentials(directory):
             _create_credentials(directory, 'agent',
                                 {'status', 'read', 'refresh', 'climate', 'camper'})
         try:
-            if target.is_symlink() or target.stat().st_mode & 0o077:
-                raise ValueError('unsafe_mcp_directory')
+            validate_directory(target)
             credentials = Credentials(config_path)
-            token_fd = os.open(token_path, os.O_RDONLY | os.O_NOFOLLOW)
+            token_fd = open_private(token_path, validate=True)
             with os.fdopen(token_fd, 'r', encoding='ascii') as stream:
                 info = os.fstat(stream.fileno())
-                if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077
-                        or info.st_size > 1024):
+                if info.st_size > 1024:
                     raise ValueError('unsafe_mcp_token_file')
                 secret = stream.read().strip()
             if (not secret or any(character.isspace() for character in secret)
@@ -79,16 +68,17 @@ def ensure_default_credentials(directory):
         except (OSError, ValueError, KeyError, TypeError, UnicodeError):
             raise ValueError('mcp_default_credentials_invalid') from None
         return config_path
-    finally:
-        os.close(fd)
 
 
 class Credentials:
     def __init__(self, path):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            fd = open_private(path, validate=True)
+        except ValueError:
+            raise ValueError('mcp_auth_file_permissions_or_size') from None
         with os.fdopen(fd, 'r') as stream:
             info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 65536:
+            if info.st_size > 65536:
                 raise ValueError('mcp_auth_file_permissions_or_size')
             config = json.load(stream)
         self.clients = config['clients']

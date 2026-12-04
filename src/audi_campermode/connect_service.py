@@ -9,6 +9,7 @@ import uuid
 from .auth0 import auth_status
 from .account_reset import MARKER, clear_account_data, remove_private_file, reset_pending
 from .config import private_write
+from .private_storage import open_private
 from .login_web import LoginFlow
 from .operations import OperationStore, valid_id
 from .service import Service
@@ -41,7 +42,7 @@ class ConnectService:
         identity = ''
         if vehicle:
             try:
-                fd = os.open(directory / 'vehicle-id', os.O_RDONLY | os.O_NOFOLLOW)
+                fd = open_private(directory / 'vehicle-id', protect=True)
                 with os.fdopen(fd, 'r') as stream:
                     identity = stream.read(64).strip()
             except FileNotFoundError:

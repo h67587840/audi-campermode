@@ -1,11 +1,14 @@
 """Local account reset with synthetic storage and blocked provider transport."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 import threading
 import time
 from unittest.mock import Mock, patch
 
 import pytest
+
+from storage_checks import make_symlink
 
 from audi_campermode.account_reset import MARKER, remove_private_file, reset_pending
 from audi_campermode.auth0 import auth_status
@@ -197,7 +200,7 @@ def test_reset_rejects_symlink_and_retains_retry_marker(setup_endpoint):
     path.unlink()
     target = endpoint.directory / 'do-not-delete'
     target.write_text('synthetic outside data')
-    path.symlink_to(target)
+    make_symlink(path, target)
     code, _ = reset(endpoint)
     assert code == 503 and target.read_text() == 'synthetic outside data'
     assert reset_pending(endpoint.directory)
@@ -276,8 +279,10 @@ def test_reset_removes_corrupt_snapshot_storage_and_never_follows_parent_symlink
         outside = tmp_path / 'outside'
         outside.mkdir()
         (outside / 'preserve').write_text('synthetic outside data')
-        (tmp_path / 'redirect').symlink_to(outside, target_is_directory=True)
-        with pytest.raises(OSError): remove_private_file(tmp_path, 'redirect/preserve')
+        make_symlink((tmp_path / 'redirect'), outside, target_is_directory=True)
+        expected = ValueError if os.name == 'nt' else OSError
+        with pytest.raises(expected):
+            remove_private_file(tmp_path, 'redirect/preserve')
         assert (outside / 'preserve').read_text() == 'synthetic outside data'
     finally:
         connect.close()
