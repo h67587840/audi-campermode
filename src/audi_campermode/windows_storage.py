@@ -74,8 +74,13 @@ def _check(handle, directory):
 def _acl(handle, directory, *, protect):
     flags = security.OWNER_SECURITY_INFORMATION | security.DACL_SECURITY_INFORMATION
     descriptor = security.GetSecurityInfo(handle, security.SE_FILE_OBJECT, flags)
-    if descriptor.GetSecurityDescriptorOwner() != user_sid():
-        raise ValueError("private_storage_wrong_owner")
+    owner = descriptor.GetSecurityDescriptorOwner()
+    if owner != user_sid():
+        # An elevated Windows token can default newly created objects to the
+        # Administrators group. Accept that owner only for effective members.
+        administrators = security.CreateWellKnownSid(security.WinBuiltinAdministratorsSid, None)
+        if owner != administrators or not security.CheckTokenMembership(None, administrators):
+            raise ValueError("private_storage_wrong_owner")
     if _private_dacl(descriptor):
         return
     if not protect:

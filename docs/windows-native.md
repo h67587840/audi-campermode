@@ -60,6 +60,6 @@ Invoke-RestMethod http://localhost:8080/health
 
 ## 儲存保護
 
-Windows 在建立私有檔案時設定 ACL，新檔預設授權目前的 Windows 帳號及 SYSTEM。接續使用的既有資料必須由目前帳號擁有，程式會拒絕未受保護或包含其他使用者的 ACL。讀寫會檢查檔案型別、拒絕 reparse point 與多重硬連結，並透過作業系統的檔案鎖協調程序。Token 先寫入同目錄的暫存檔並 flush，再由 Windows 以 write-through 重新命名取代。Linux、macOS 與 Docker 使用原有的 POSIX 檔案與目錄同步方式。
+Windows 在建立私有檔案時設定 ACL，新檔預設授權目前的 Windows 帳號及 SYSTEM。接續使用的資料應由目前帳號擁有。以提升權限執行時，也支援由 Windows Administrators 群組擁有的既有資料。程式會拒絕未受保護或含有非信任對象的 ACL。讀寫會檢查檔案型別、拒絕 reparse point 與多重硬連結，並透過作業系統的檔案鎖協調程序。Token 先寫入同目錄的暫存檔並 flush，再由 Windows 以 write-through 重新命名取代。Linux、macOS 與 Docker 使用原有的 POSIX 檔案與目錄同步方式。
 
 [Tailscale Serve 指令](https://tailscale.com/docs/reference/tailscale-cli/serve) · [Tailscale Funnel 狀態](https://tailscale.com/docs/reference/tailscale-cli/funnel)

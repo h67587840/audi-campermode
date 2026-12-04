@@ -54,6 +54,20 @@ jobs:
           } finally {
             .\scripts\Start-AudiWindows.ps1 -Mode Stop -Simulate -DataDir $data
           }
+      - name: Verify simulated logon task registration and removal
+        shell: powershell
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'Audi autostart test'
+          .\scripts\Start-AudiWindows.ps1 -Mode EnableAutostart -Simulate -DataDir $data
+          try {
+            $task = Get-ScheduledTask -TaskName 'AudiCampermode-*' |
+              Where-Object { $_.Actions.Arguments -like "*$data*" }
+            if (-not $task -or $task.Triggers.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger') {
+              throw 'The interactive logon trigger was not registered.'
+            }
+          } finally {
+            .\scripts\Start-AudiWindows.ps1 -Mode DisableAutostart -Simulate -DataDir $data
+          }
   macos:
     runs-on: macos-latest
     steps:
