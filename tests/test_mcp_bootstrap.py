@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+from storage_checks import assert_private, make_symlink, relax_file_permissions
+
 from audi_campermode.mcp_auth import (Credentials, create_credentials,
                                      ensure_default_credentials)
 
@@ -30,9 +32,9 @@ def test_fresh_bootstrap_creates_private_live_only_credentials(tmp_path, capsys)
     assert set(client["scopes"]) == {"status", "read", "refresh", "climate", "camper"}
     assert "simulation" not in client["scopes"]
     assert secret not in auth.read_text()
-    assert auth.stat().st_mode & 0o777 == 0o600
-    assert token.stat().st_mode & 0o777 == 0o600
-    assert auth.parent.stat().st_mode & 0o777 == 0o700
+    assert_private(auth, 0o600)
+    assert_private(token, 0o600)
+    assert_private(auth.parent, 0o700)
     output = capsys.readouterr()
     assert secret not in output.out + output.err
 
@@ -79,7 +81,7 @@ def test_symlinked_credential_file_is_not_followed_or_replaced(tmp_path, name):
     path = tmp_path / "mcp" / name
     original = tmp_path / ("saved-" + name)
     path.rename(original)
-    path.symlink_to(original)
+    make_symlink(path, original)
     before = file_state(original)
     with pytest.raises(ValueError, match="mcp_default_credentials_invalid"):
         ensure_default_credentials(tmp_path)
@@ -91,7 +93,7 @@ def test_symlinked_credential_directory_is_not_used(tmp_path):
     create_credentials(tmp_path, "existing_agent", ["read"])
     original = tmp_path / "saved-mcp"
     (tmp_path / "mcp").rename(original)
-    (tmp_path / "mcp").symlink_to(original, target_is_directory=True)
+    make_symlink((tmp_path / "mcp"), original, target_is_directory=True)
     before = {name: file_state(original / name) for name in ("auth.json", "client-token")}
     with pytest.raises(ValueError, match="mcp_default_credentials_invalid"):
         ensure_default_credentials(tmp_path)
@@ -102,7 +104,7 @@ def test_symlinked_credential_directory_is_not_used(tmp_path):
 def test_unsafe_existing_file_permissions_fail_closed(tmp_path, name):
     create_credentials(tmp_path, "existing_agent", ["read"])
     path = tmp_path / "mcp" / name
-    path.chmod(0o644)
+    relax_file_permissions(path)
     before = {item: file_state(item) for item in pair(tmp_path)}
     with pytest.raises(ValueError, match="mcp_default_credentials_invalid"):
         ensure_default_credentials(tmp_path)

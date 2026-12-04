@@ -10,6 +10,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 import pytest
 
+from storage_checks import assert_private
+
 from audi_campermode.connect_service import ConnectService
 from audi_campermode.service import VehicleService
 from audi_campermode.telemetry import SnapshotStore
@@ -52,7 +54,7 @@ def test_restart_retains_full_data_cursor_and_original_age(tmp_path):
         paths.update(e['path'] for e in page['entries']);cursor=page['next_cursor']
     assert len(paths)==first['total_entries']
     restored.close()
-    assert (tmp_path/'telemetry.sqlite3').stat().st_mode & 0o777==0o600
+    assert_private((tmp_path/'telemetry.sqlite3'), 0o600)
 
 
 def test_retention_binding_and_clock_rollback(tmp_path):

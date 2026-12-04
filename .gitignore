@@ -69,6 +69,7 @@ auth0/
 /config.json
 *.tokens.json
 .private/
+.private-simulation/
 config.local.json
 tokens*.json
 *.log
@@ -90,3 +91,7 @@ client-token
 simulation.lock
 mcp-auth.lock
 *.json.lock
+
+windows-listener.json
+windows-stop.json
+windows-stop-complete.json

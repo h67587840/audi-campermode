@@ -14,7 +14,7 @@
 
 若要在外使用 iPhone 的 Safari 控制車輛，並讓家裡的電腦可以關機，請依 [iPhone 雲端部署](docs/iphone-cloud.md) 設定雲端主機、HTTPS 和面板登入。
 
-若要用家中的 Windows 桌機自架，請依 [Windows 家用部署](docs/iphone-home.md) 設定路由器，並使用 PowerShell 啟動腳本。
+若要用家中的 Windows 桌機自架，請依 [Windows 原生 Python 安裝手冊](docs/windows-native.md) 啟動，並透過 Tailscale Serve 提供私有 HTTPS。
 
 ## Docker 安裝
 
@@ -86,6 +86,8 @@ docker compose up -d --wait
 啟動失敗時可用 `docker compose logs --tail=50` 查看錯誤。
 
 ## Python 安裝
+
+Windows 使用 [Windows 原生 Python 安裝手冊](docs/windows-native.md)。
 
 macOS／Linux、Python 3.11+ 使用者可依 [原始碼安裝說明](docs/development.md#python-安裝)啟動。
 

@@ -1,13 +1,13 @@
-"""Private, atomic, crash-durable token storage (POSIX Docker/macOS)."""
+"""Private, atomic, crash-durable token storage."""
 from __future__ import annotations
 
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
-import tempfile
 import threading
+
+from .private_storage import atomic_text, file_lock, open_private, private_directory
 
 
 class TokenStore:
@@ -21,56 +21,31 @@ class TokenStore:
 
     def __init__(self, path: str | Path):
         self.path = Path(path).absolute()
-        self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-        if self.path.parent.is_symlink() or self.path.is_symlink():
-            raise ValueError("token storage must not be a symlink")
-        os.chmod(self.path.parent, 0o700)
+        with private_directory(self.path.parent):
+            if self.path.is_symlink():
+                raise ValueError("token storage must not be a symlink")
         with self._registry_lock:
-            self._lock = self._locks.setdefault(str(self.path), threading.RLock())
+            self._lock = self._locks.setdefault(os.path.normcase(str(self.path)), threading.RLock())
 
     @contextmanager
     def locked(self):
-        with self._lock:
-            fd = os.open(str(self.path) + ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-            try:
-                os.fchmod(fd, 0o600)
-                fcntl.flock(fd, fcntl.LOCK_EX)
-                yield self
-            finally:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-                os.close(fd)
+        with self._lock, file_lock(str(self.path) + ".lock"):
+            yield self
 
     def load_unlocked(self) -> dict:
         try:
-            fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW)
+            fd = open_private(self.path, protect=True)
         except FileNotFoundError:
             return {}
         with os.fdopen(fd, "r", encoding="utf-8") as handle:
-            os.fchmod(handle.fileno(), 0o600)
             value = json.load(handle)
         if not isinstance(value, dict):
             raise ValueError("invalid token store")
         return value
 
     def save_unlocked(self, value: dict) -> None:
-        if self.path.is_symlink():
-            raise ValueError("token storage must not be a symlink")
-        fd, name = tempfile.mkstemp(prefix=".tokens-", dir=self.path.parent)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                os.fchmod(handle.fileno(), 0o600)
-                json.dump(value, handle, separators=(",", ":"), allow_nan=False)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(name, self.path)
-            directory = os.open(self.path.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
-        finally:
-            if os.path.exists(name):
-                os.unlink(name)
+        with atomic_text(self.path, prefix=".tokens-") as handle:
+            json.dump(value, handle, separators=(",", ":"), allow_nan=False)
 
     def load(self) -> dict:
         with self.locked():

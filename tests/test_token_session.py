@@ -123,7 +123,7 @@ class AuthTests(unittest.TestCase):
     def test_atomic_replace_failure_preserves_old_complete_json(self):
         self.seed()
         old = self.store.path.read_text()
-        with patch("audi_campermode.token_store.os.replace", side_effect=OSError):
+        with patch("audi_campermode.private_storage.replace_private", side_effect=OSError):
             with self.assertRaises(OSError): self.store.save({"tokens": {"refresh_token":self.rotated}})
         self.assertEqual(self.store.path.read_text(), old)
         self.assertEqual(list(self.store.path.parent.glob(".tokens-*")), [])

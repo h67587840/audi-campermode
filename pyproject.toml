@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Andreas Schneider" }]
 maintainers = [{ name = "cyliang" }]
 keywords = ["audi", "audi-connect", "climatisation", "camper"]
-dependencies = ["mcp==2.3.0", "uvicorn==0.38.0", "PyYAML==6.0.3"]
+dependencies = ["mcp==2.3.0", "uvicorn==0.38.0", "PyYAML==6.0.3", "pywin32>=310; sys_platform == 'win32'"]
 readme = "README.md"
 license = "MIT"
 license-files = [
@@ -43,3 +43,4 @@ where = ["src"]
 include = ["audi_campermode*"]
 
 [tool.setuptools_scm]
+fallback_version = "0.0.0+archive"

@@ -5,6 +5,7 @@ import stat
 
 from .market import ConnectionFailure
 from .token_store import TokenStore
+from .private_storage import WINDOWS, remove_windows_file
 
 MARKER = "account-reset"
 
@@ -21,8 +22,14 @@ def require_account_ready(directory):
 def remove_private_file(directory, relative):
     """Unlink only a regular file beneath real directories, then fsync its parent."""
     path = Path(relative)
-    if path.is_absolute() or not path.parts or '..' in path.parts:
+    if path.anchor or not path.parts or '..' in path.parts:
         raise ValueError('invalid_private_storage_path')
+    if WINDOWS:
+        try:
+            remove_windows_file(directory / path)
+        except FileNotFoundError:
+            pass
+        return
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(directory, flags)
     try:

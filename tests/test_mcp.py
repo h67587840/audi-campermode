@@ -10,6 +10,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 import pytest
 
+from storage_checks import relax_file_permissions
+
 from audi_campermode.http_app import HTTPServer, make_app
 from audi_campermode.mcp_auth import Credentials, create_credentials
 from audi_campermode.mcp_server import SKILL_URI
@@ -169,7 +171,7 @@ def test_credentials_fail_closed_and_do_not_store_plaintext(tmp_path):
     assert credentials.authenticate('Bearer '+token)['scopes']==['read','status']
     assert credentials.authenticate('Bearer '+token+'wrong') is None
     with pytest.raises(ValueError,match='already_exist'):create_credentials(tmp_path,'agent',[])
-    auth.chmod(0o644)
+    relax_file_permissions(auth)
     with pytest.raises(ValueError,match='permissions'):Credentials(auth)
 
 

@@ -1,7 +1,6 @@
 """The standalone configured-VIN session and confirmed single switches."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
-import fcntl
 import os
 import re
 import time
@@ -11,6 +10,7 @@ from .backend import AudiBackend
 from .controller import BackendError, ControllerConfig, DispatchCancelled, CONFIRMATION_READ_OFFSETS
 from .market import ConnectionFailure, discover_market
 from .token_store import TokenStore
+from .private_storage import file_lock, open_private
 from .account_reset import require_account_ready
 
 LIMITS = ControllerConfig()
@@ -18,23 +18,19 @@ LIMITS = ControllerConfig()
 
 @contextmanager
 def exclusive_runtime(directory, lock_name="runtime.lock"):
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = os.open(directory / lock_name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
+    with ExitStack() as stack:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stack.enter_context(file_lock(directory / lock_name, blocking=False))
         except BlockingIOError:
             raise ConnectionFailure("runtime", "runtime_already_running") from None
         yield
-    finally:
-        os.close(fd)
 
 
 def configured_vin(directory):
     require_account_ready(directory)
     path = directory / "vehicle-id"
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = open_private(path, protect=True)
     except FileNotFoundError:
         raise ConnectionFailure("vehicle", "configure_vehicle_first") from None
     with os.fdopen(fd, "r", encoding="ascii") as handle:

@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from storage_checks import assert_private
+
 from audi_campermode import __main__ as cli
 from audi_campermode.config import private_write
 from audi_campermode.token_store import TokenStore
@@ -38,7 +40,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result, {"vehicle_configured":True})
         self.assertNotIn(identity, output)
         self.assertEqual((self.directory / "vehicle-id").read_text().strip(), identity)
-        self.assertEqual(os.stat(self.directory / "vehicle-id").st_mode & 0o777, 0o600)
+        assert_private(self.directory / "vehicle-id", 0o600)
 
     def test_invalid_vehicle_input_is_not_echoed(self):
         secret = secrets.token_urlsafe(25)

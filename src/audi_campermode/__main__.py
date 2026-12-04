@@ -1,5 +1,6 @@
 """Standalone runtime for simulation and explicit configured-VIN operations."""
 import argparse
+from contextlib import ExitStack
 import getpass
 import json
 import os
@@ -37,7 +38,8 @@ def demo():
 
 def serve(directory, host, port, *, vpn_hosts=(), https_origin=None, live_ui=False, live_camper=False,
           mcp_auth_file=None, proxy_peer=None, automatic_mcp=False):
-    with exclusive_runtime(directory, "simulation.lock"):
+    with ExitStack() as lifetime:
+        lifetime.enter_context(exclusive_runtime(directory, "simulation.lock"))
         default_auth = directory / "mcp" / "auth.json"
         if automatic_mcp and live_ui and (mcp_auth_file is None or Path(mcp_auth_file).absolute() == default_auth.absolute()):
             from .mcp_auth import ensure_default_credentials
@@ -59,14 +61,18 @@ def serve(directory, host, port, *, vpn_hosts=(), https_origin=None, live_ui=Fal
         else:
             server = make_server(service, directory, host, port, vpn_hosts=vpn_hosts, https_origin=https_origin,
                                  audi_enabled=live_ui, vehicle=vehicle, connect=connect)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
         stopping = threading.Event()
         signal.signal(signal.SIGTERM, lambda *_: stopping.set())
         signal.signal(signal.SIGINT, lambda *_: stopping.set())
-        emit({"service": "ready", "port": port, "backend": "audi" if live_ui else "simulated"})
+        windows_runtime = None
+        if os.name == "nt":
+            from .windows_runtime import ListenerShutdown
+            windows_runtime = ListenerShutdown(directory)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
         try:
-            while not stopping.wait(0.25):
+            emit({"service": "ready", "port": port or server.server_port, "backend": "audi" if live_ui else "simulated"})
+            while not stopping.wait(0.25) and not (windows_runtime and windows_runtime.stopping()):
                 if connect is not None:
                     connect.tick()
                 elif service is not None:
@@ -89,6 +95,8 @@ def serve(directory, host, port, *, vpn_hosts=(), https_origin=None, live_ui=Fal
                     time.sleep(0.25)
             if connect is not None:
                 connect.close()
+            if windows_runtime:
+                windows_runtime.finished()
             emit({"shutdown": "complete", "stop_confirmed": controller.status()["stop_confirmed"] if controller else None})
 
 
@@ -124,6 +132,8 @@ def main():
                  "stop", "switch-status", "demo"):
         sub.add_parser(name)
     sub.add_parser("start")
+    if os.name == "nt":
+        sub.add_parser("windows-stop", help="Request graceful shutdown of the Windows listener.")
     key = sub.add_parser("configure-mcp")
     key.add_argument("--principal", default="agent")
     key.add_argument("--scope", action="append", choices=["read","refresh","climate","camper","simulation"], default=[])
@@ -167,9 +177,22 @@ def main():
             path = directory / "auth0" / "switch.json"
             with exclusive_runtime(directory):
                 emit(switch_journal(directory).load() if path.exists() else {})
+        elif args.command == "windows-stop":
+            from .windows_runtime import request_shutdown
+            try:
+                request_shutdown(directory)
+            except FileNotFoundError:
+                emit({"error": {"stage": "shutdown", "code": "windows_listener_not_running"}})
+                return 2
+            except TimeoutError:
+                emit({"error": {"stage": "shutdown", "code": "windows_shutdown_timed_out"}})
+                return 2
+            emit({"shutdown": "complete"})
         elif args.command == "serve":
             from ipaddress import IPv4Address
 
+            if os.name == "nt" and args.host not in {"localhost", "127.0.0.1"}:
+                raise ValueError("windows_serve_requires_loopback")
             live_ui = not args.simulate
             serve(directory, args.host, args.port,
                   vpn_hosts=args.vpn_host, https_origin=args.https_origin, live_ui=live_ui,
