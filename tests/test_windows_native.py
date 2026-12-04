@@ -140,3 +140,12 @@ def test_windows_simulation_listener_locks_data_and_stops_gracefully(tmp_path):
         finally:
             if server.poll() is None:
                 server.terminate()
+
+
+def test_windows_demo_emits_json_when_stdout_uses_legacy_code_page():
+    result = subprocess.run(
+        [sys.executable, "-m", "audi_campermode", "demo"],
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        capture_output=True, check=True, timeout=20,
+    )
+    assert json.loads(result.stdout)["mode"] == "simulation"

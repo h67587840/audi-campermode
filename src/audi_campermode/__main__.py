@@ -21,7 +21,13 @@ from .web import make_server
 
 
 def emit(value):
-    print(json.dumps(value, ensure_ascii=False, indent=2), flush=True)
+    rendered = json.dumps(value, ensure_ascii=False, indent=2)
+    try:
+        print(rendered, flush=True)
+    except UnicodeEncodeError:
+        # Redirected Windows stdout may use a legacy code page. JSON escapes
+        # preserve Unicode even if that stream cannot represent it directly.
+        print(json.dumps(value, ensure_ascii=True, indent=2), flush=True)
 
 
 
