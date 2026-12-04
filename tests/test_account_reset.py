@@ -1,6 +1,7 @@
 """Local account reset with synthetic storage and blocked provider transport."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 import threading
 import time
 from unittest.mock import Mock, patch
@@ -279,7 +280,9 @@ def test_reset_removes_corrupt_snapshot_storage_and_never_follows_parent_symlink
         outside.mkdir()
         (outside / 'preserve').write_text('synthetic outside data')
         make_symlink((tmp_path / 'redirect'), outside, target_is_directory=True)
-        with pytest.raises(OSError): remove_private_file(tmp_path, 'redirect/preserve')
+        expected = ValueError if os.name == 'nt' else OSError
+        with pytest.raises(expected):
+            remove_private_file(tmp_path, 'redirect/preserve')
         assert (outside / 'preserve').read_text() == 'synthetic outside data'
     finally:
         connect.close()
